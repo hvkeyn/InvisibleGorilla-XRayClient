@@ -20,9 +20,9 @@
 
     <ApplicationTitle>Invisible Gorilla XRay</ApplicationTitle>
 
-    <ApplicationVersion>209</ApplicationVersion>
+    <ApplicationVersion>210</ApplicationVersion>
 
-    <ApplicationDisplayVersion>3.8.40</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>3.8.41</ApplicationDisplayVersion>
 
     <AndroidPackageFormats>apk</AndroidPackageFormats>
 

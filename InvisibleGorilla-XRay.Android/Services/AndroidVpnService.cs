@@ -899,19 +899,10 @@ namespace InvisibleGorillaXRay.Android.Services
                 Network? underlying = ResolveUnderlyingNetwork();
                 if (underlying == null)
                 {
-                    // Do not pin the tunnel to a half-ready network: without a validated one,
-                    // leaving the underlying networks unset lets Android follow its default
-                    // network instead of freezing the VPN on an unusable link.
-                    try
-                    {
-                        builder.SetUnderlyingNetworks(null);
-                    }
-                    catch (Exception resetError)
-                    {
-                        DiagnosticLog.WriteException("AndroidVpnService.BindUnderlyingNetwork.Reset", resetError);
-                    }
-
-                    DiagnosticLog.Write("AndroidVpnService", "No usable physical network; the TUN follows the system default");
+                    // Never call SetUnderlyingNetworks with null: Android treats that as "the VPN
+                    // has no underlying network", the interface comes up without egress and every
+                    // request times out. Leaving the value unset makes Android pick the default.
+                    DiagnosticLog.Write("AndroidVpnService", "No usable physical network yet; leaving the binding to Android");
                     return;
                 }
 
