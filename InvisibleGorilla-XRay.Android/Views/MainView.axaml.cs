@@ -4616,6 +4616,18 @@ namespace InvisibleGorillaXRay.Android.Views
                     return;
                 }
 
+                // A young mobile session can take a while before the local proxy accepts
+                // connections; keep retrying instead of declaring the tunnel unavailable.
+                long proxyAgeMs = sessionStartedMs == 0 ? long.MaxValue : System.Environment.TickCount64 - sessionStartedMs;
+                if (proxyAgeMs < 120000)
+                {
+                    DiagnosticLog.Write(
+                        "ConnectionInfo",
+                        "Local proxy is not accepting connections yet; retrying while the session warms up");
+                    ScheduleConnectionInfoRefresh(TimeSpan.FromSeconds(3));
+                    return;
+                }
+
                 connectionInfoProxyWaitRetries = 0;
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -4636,7 +4648,11 @@ namespace InvisibleGorillaXRay.Android.Views
             ConnectionInfo info;
             if (connected)
             {
-                int probeSeconds = isConnectionInfoTor ? 30 : 5;
+                // Five seconds is fine on Wi-Fi but not on cellular, where the first TLS
+                // handshake through a fresh tunnel regularly takes longer. A short probe made
+                // healthy sessions look dead ("no connection") while traffic was flowing.
+                bool mobileNow = IsMobileNetworkNow();
+                int probeSeconds = isConnectionInfoTor ? 30 : (mobileNow ? 14 : 5);
                 ConnectionInfo tunnelInfo = await connectionInfoService
                     .LookupThroughTunnelAsync(probeProxy!, token, probeSeconds)
                     .ConfigureAwait(false);
@@ -4646,6 +4662,21 @@ namespace InvisibleGorillaXRay.Android.Views
                 if (!tunnelInfo.Ok)
                 {
                     NoteTunnelProbeFailure();
+
+                    // While a session is still warming up (mobile needs 40-60 s), retry quietly
+                    // instead of painting a failure the user does not actually have.
+                    long ageMs = sessionStartedMs == 0 ? long.MaxValue : System.Environment.TickCount64 - sessionStartedMs;
+                    int warmupRetries = mobileNow ? 15 : 4;
+                    if (ageMs < 90000 && connectionInfoFailureRetries < warmupRetries)
+                    {
+                        connectionInfoFailureRetries++;
+                        DiagnosticLog.Write(
+                            "ConnectionInfo",
+                            $"Tunnel probe failed {connectionInfoFailureRetries}/{warmupRetries} while warming up ({tunnelInfo.Error}); retrying");
+                        ScheduleConnectionInfoRefresh(TimeSpan.FromSeconds(6));
+                        return;
+                    }
+
                     Dispatcher.UIThread.Post(() =>
                     {
                         if (StillCurrent())
@@ -4653,6 +4684,8 @@ namespace InvisibleGorillaXRay.Android.Views
                     });
                     return;
                 }
+
+                connectionInfoFailureRetries = 0;
 
                 tunnelProbeFailures = 0;
 
