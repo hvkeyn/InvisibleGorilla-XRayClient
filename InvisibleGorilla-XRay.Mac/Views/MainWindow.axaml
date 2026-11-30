@@ -2,14 +2,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="InvisibleGorillaXRay.Mac.Views.MainWindow"
         Title="Invisible Gorilla XRay"
-        Height="650" MinHeight="480"
-        Width="400" MinWidth="320"
+        Height="650" MinHeight="640"
+        Width="400" MinWidth="400"
         CanResize="True"
+        SystemDecorations="Full"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource Color.DarkGray}">
 
-    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
-    <Grid Width="400" Height="650">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="80"/>
             <RowDefinition Height="*"/>
@@ -41,13 +41,17 @@
         </Border>
 
         <!-- Content -->
-        <Grid Grid.Row="1">
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+        <Grid MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
             <Grid.RowDefinitions>
                 <RowDefinition Height="150"/>
                 <RowDefinition Height="8"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="18"/>
+                <RowDefinition Height="20"/>
+                <RowDefinition Height="28"/>
                 <RowDefinition Height="52"/>
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
@@ -142,6 +146,32 @@
                                    Foreground="#6DCC8E" FontSize="13"/>
                     </StackPanel>
                 </Border>
+
+                <!-- Connection progress -->
+                <StackPanel x:Name="panelConnect" Margin="0,10,0,0" Spacing="5"
+                            HorizontalAlignment="Center" IsVisible="False">
+                    <ProgressBar x:Name="homeConnectProgress" Width="300" Height="4"
+                                 Minimum="0" Maximum="100" Value="0"
+                                 Foreground="#6DCC8E" Background="#2E2E2E"/>
+                    <TextBlock x:Name="homeConnectStep" Width="300" TextAlignment="Center"
+                               FontSize="11" Foreground="#BDBDBD" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Live traffic -->
+                <StackPanel x:Name="panelHomeTraffic" Margin="0,10,0,0" Spacing="6"
+                            HorizontalAlignment="Center" IsVisible="False">
+                    <StackPanel Orientation="Horizontal" Spacing="18" HorizontalAlignment="Center">
+                        <TextBlock x:Name="textHomeDown" Text="↓ 0 B/s"
+                                   Foreground="#6DCC8E" FontSize="12" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="textHomeUp" Text="↑ 0 B/s"
+                                   Foreground="#6DCC8E" FontSize="12" FontWeight="SemiBold"/>
+                    </StackPanel>
+                    <Canvas x:Name="homeSpark" Width="300" Height="18">
+                        <Rectangle Width="300" Height="18" RadiusX="4" RadiusY="4" Fill="#14FFFFFF"/>
+                        <Polygon x:Name="trafficArea" Fill="#4D6DCC8E"/>
+                        <Polyline x:Name="trafficLine" Stroke="#6DCC8E" StrokeThickness="1.5"/>
+                    </Canvas>
+                </StackPanel>
             </StackPanel>
 
             <!-- Goida active node signal banner -->
@@ -197,7 +227,7 @@
             </StackPanel>
 
             <!-- Manage server configuration link -->
-            <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Center">
+            <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Center">
                 <Rectangle Fill="{StaticResource Icon.Server}"
                     Width="15" Height="15" Margin="0,0,7,0" 
                     HorizontalAlignment="Center" VerticalAlignment="Top"/>
@@ -210,27 +240,27 @@
             </StackPanel>
 
             <!-- Run button -->
-            <Button Grid.Row="5" Width="200" Height="40" 
+            <Button Grid.Row="6" Width="200" Height="40" 
                 Content="{DynamicResource Lang.Run}" Theme="{StaticResource Button.Rectangle.Green}" 
                 FontWeight="Bold" FontSize="15" 
                 Foreground="{StaticResource Color.Gray}" IsVisible="True"
                 Click="OnRunButtonClick" x:Name="buttonRun"/>
 
             <!-- Cancel button -->
-            <Button Grid.Row="5" Width="200" Height="40" 
+            <Button Grid.Row="6" Width="200" Height="40" 
                 Content="{DynamicResource Lang.Cancel}" Theme="{StaticResource Button.Rectangle.Red}" 
                 FontWeight="Bold" FontSize="15" 
                 Foreground="{StaticResource Color.Gray}" IsVisible="False"
                 Click="OnCancelButtonClick" x:Name="buttonCancel"/>
 
             <!-- Stop button -->
-            <Button Grid.Row="5" Width="200" Height="40" 
+            <Button Grid.Row="6" Width="200" Height="40" 
                 Content="{DynamicResource Lang.Stop}" Theme="{StaticResource Button.Rectangle.Red}" 
                 FontWeight="Bold" FontSize="15" 
                 Foreground="{StaticResource Color.Gray}" IsVisible="False"
                 Click="OnStopButtonClick" x:Name="buttonStop"/>
 
-            <Border Grid.Row="6"
+            <Border Grid.Row="7"
                     Margin="15,4,15,6"
                     Padding="10,7"
                     VerticalAlignment="Top"
@@ -347,11 +377,14 @@
                                            VerticalAlignment="Center"
                                            TextWrapping="Wrap"/>
                             </Grid>
+
+
                         </StackPanel>
                     </Border>
                 </StackPanel>
             </Border>
         </Grid>
+        </ScrollViewer>
 
         <!-- Footer -->
         <Grid Grid.Row="2">
@@ -415,5 +448,4 @@
             </Grid>
         </Grid>
     </Grid>
-    </Viewbox>
 </Window>

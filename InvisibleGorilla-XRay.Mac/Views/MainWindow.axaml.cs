@@ -1,11 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 
 namespace InvisibleGorillaXRay.Mac.Views
@@ -36,6 +40,26 @@ namespace InvisibleGorillaXRay.Mac.Views
         private DateTime connectionCheckGraceUntil = DateTime.MinValue;
         private string baselineIp = string.Empty;
         private bool isConnected;
+
+        private DispatcherTimer trafficTimer;
+        private long trafficPrevUp;
+        private long trafficPrevDown;
+        private DateTime trafficPrevAt;
+        private int trafficBusy;
+        private bool trafficLogged;
+        private const int TrafficSlotCount = 32;
+        private readonly double[] trafficSamples = new double[TrafficSlotCount];
+        private int trafficWriteIndex;
+        private int trafficLogTicks;
+
+        [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "sel_registerName")]
+        private static extern IntPtr sel_registerName(string name);
+
+        [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+        private static extern IntPtr objc_msgSend(IntPtr receiver, IntPtr selector);
+
+        [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
+        private static extern void objc_msgSendUlong(IntPtr receiver, IntPtr selector, ulong value);
 
         private Func<bool> isNeedToShowPolicyWindow;
         private Func<bool> shouldStartHidden;
@@ -74,6 +98,14 @@ namespace InvisibleGorillaXRay.Mac.Views
 #endif
 
             Opened += OnWindowOpened;
+
+            Resized += (_, _) => InvisibleGorillaXRay.Core.DiagnosticLog.Write(
+                "Window", $"resized {Bounds.Width:0}x{Bounds.Height:0} state={WindowState}");
+            PropertyChanged += (_, e) =>
+            {
+                if (e.Property == WindowStateProperty)
+                    InvisibleGorillaXRay.Core.DiagnosticLog.Write("Window", $"state changed to {WindowState}");
+            };
         }
 
         public void Setup(
@@ -146,8 +178,8 @@ namespace InvisibleGorillaXRay.Mac.Views
 
             double fittedWidth = Math.Min(Width, Math.Max(320, availWidth - 8));
             double fittedHeight = Math.Min(Height, Math.Max(420, availHeight - 8));
-            MinWidth = Math.Min(320, fittedWidth);
-            MinHeight = Math.Min(480, fittedHeight);
+            MinWidth = Math.Min(400, fittedWidth);
+            MinHeight = Math.Min(640, fittedHeight);
             Width = fittedWidth;
             Height = fittedHeight;
         }
@@ -157,10 +189,13 @@ namespace InvisibleGorillaXRay.Mac.Views
             try
             {
                 FitDesktopWindow();
+                ScheduleWindowChromeLog();
+                MaybeCaptureSnapshot();
+                MaybeRunMinimizeTest();
                 TryOpenPolicyWindow();
                 InitializeConnectionInfoTimer();
                 TryStartHidden();
-                TryAutoConnect();
+                ScheduleAutoConnect();
                 RunUpdateCheck();
 
                 AnalyticsService.SendEvent(new AppOpenedEvent());
@@ -257,9 +292,15 @@ namespace InvisibleGorillaXRay.Mac.Views
             {
                 try
                 {
-                    Dispatcher.UIThread.InvokeAsync(ShowWaitForRunStatus);
+                    Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        ShowWaitForRunStatus();
+                        SetHomeProgress(10, Loc("Lang.Home.Step.Connecting"));
+                    });
 
                     Status configStatus = loadConfig.Invoke();
+
+                    Dispatcher.UIThread.InvokeAsync(() => SetHomeProgress(45, Loc("Lang.Home.Step.Core")));
 
                     if (configStatus.Code == Code.ERROR)
                     {
@@ -271,6 +312,7 @@ namespace InvisibleGorillaXRay.Mac.Views
                         return;
                     }
 
+                    Dispatcher.UIThread.InvokeAsync(() => SetHomeProgress(75, Loc("Lang.Home.Step.Proxy")));
                     Status modeStatus = enableMode.Invoke();
 
                     if (modeStatus.Code == Code.ERROR)
@@ -289,7 +331,11 @@ namespace InvisibleGorillaXRay.Mac.Views
                         return;
                     }
 
-                    Dispatcher.UIThread.InvokeAsync(ShowRunStatus);
+                    Dispatcher.UIThread.InvokeAsync(() =>
+                    {
+                        SetHomeProgress(100, Loc("Lang.Home.Step.Running"));
+                        ShowRunStatus();
+                    });
 
                     try
                     {
@@ -426,6 +472,25 @@ namespace InvisibleGorillaXRay.Mac.Views
             Hide();
         }
 
+        private void ScheduleAutoConnect()
+        {
+            if (isNeedToAutoConnect == null || !isNeedToAutoConnect.Invoke())
+                return;
+
+            // Grab a direct-connection baseline before the tunnel is up, otherwise the
+            // "IP changed" check compares the VPN address with itself.
+            ScheduleConnectionInfoRefresh(TimeSpan.FromMilliseconds(150));
+
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                if (!isRunWorkerBusy && !isConnected)
+                    OnRunButtonClick(null, null);
+            };
+            timer.Start();
+        }
+
         private void TryAutoConnect()
         {
             if (!isNeedToAutoConnect.Invoke())
@@ -489,7 +554,7 @@ namespace InvisibleGorillaXRay.Mac.Views
             isConnected = true;
             connectionInfoFailureRetries = 0;
             connectionInfoProxyWaitRetries = 0;
-            connectionCheckGraceUntil = DateTime.UtcNow.AddSeconds(20);
+            connectionCheckGraceUntil = DateTime.UtcNow.AddSeconds(6);
             statusRun.IsVisible = true;
             statusStop.IsVisible = false;
             statusWaitForRun.IsVisible = false;
@@ -498,11 +563,13 @@ namespace InvisibleGorillaXRay.Mac.Views
             buttonCancel.IsVisible = false;
             buttonRun.IsVisible = false;
             UpdateHomeLinkBadge();
-            ScheduleConnectionInfoRefresh(TimeSpan.FromSeconds(12));
+            StartTrafficMonitor();
+            ScheduleConnectionInfoRefresh(TimeSpan.FromSeconds(4));
         }
 
         private void ShowStopStatus()
         {
+            SetHomeProgress(0, string.Empty);
             isConnected = false;
             connectionInfoFailureRetries = 0;
             connectionInfoProxyWaitRetries = 0;
@@ -516,6 +583,7 @@ namespace InvisibleGorillaXRay.Mac.Views
             buttonRun.IsVisible = true;
             buttonCancel.IsVisible = false;
             buttonStop.IsVisible = false;
+            StopTrafficMonitor();
             ScheduleConnectionInfoRefresh(TimeSpan.FromMilliseconds(200));
         }
 
@@ -548,6 +616,280 @@ namespace InvisibleGorillaXRay.Mac.Views
             buttonCancel.IsVisible = true;
             buttonRun.IsVisible = false;
             buttonStop.IsVisible = false;
+            StopTrafficMonitor();
+        }
+
+        private void MaybeRunMinimizeTest()
+        {
+            if (Environment.GetEnvironmentVariable("IGX_MINIMIZE_TEST") != "1")
+                return;
+
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                InvisibleGorillaXRay.Core.DiagnosticLog.Write("Window", "minimize test: setting Minimized");
+                WindowState = WindowState.Minimized;
+
+                var restore = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                restore.Tick += (_, _) =>
+                {
+                    restore.Stop();
+                    InvisibleGorillaXRay.Core.DiagnosticLog.Write("Window", "minimize test: restoring Normal");
+                    WindowState = WindowState.Normal;
+                    Activate();
+                };
+                restore.Start();
+            };
+            timer.Start();
+        }
+
+        private void MaybeCaptureSnapshot()
+        {
+            try
+            {
+                string path = Environment.GetEnvironmentVariable("IGX_SNAPSHOT");
+                if (string.IsNullOrWhiteSpace(path))
+                    return;
+
+                string sizeSetting = Environment.GetEnvironmentVariable("IGX_SNAPSHOT_SIZE");
+                if (!string.IsNullOrWhiteSpace(sizeSetting))
+                {
+                    string[] parts = sizeSetting.Split('x');
+                    if (parts.Length == 2
+                        && double.TryParse(parts[0], out double w)
+                        && double.TryParse(parts[1], out double h))
+                    {
+                        Width = Math.Max(320, w);
+                        Height = Math.Max(420, h);
+                    }
+                }
+
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    try
+                    {
+                        var size = new PixelSize(
+                            Math.Max(1, (int)Math.Round(Bounds.Width)),
+                            Math.Max(1, (int)Math.Round(Bounds.Height)));
+                        using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
+                        bitmap.Render(this);
+                        bitmap.Save(path);
+                        InvisibleGorillaXRay.Core.DiagnosticLog.Write("Snapshot", $"saved {path} {size.Width}x{size.Height}");
+                    }
+                    catch (Exception ex)
+                    {
+                        InvisibleGorillaXRay.Core.DiagnosticLog.WriteException("Snapshot", ex);
+                    }
+                };
+                timer.Start();
+            }
+            catch { }
+        }
+
+        private void ScheduleWindowChromeLog()
+        {
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                LogWindowChrome();
+            };
+            timer.Start();
+        }
+
+        private void LogWindowChrome()
+        {
+            try
+            {
+                long mask = -1;
+                var handle = TryGetPlatformHandle();
+                if (handle != null && handle.Handle != IntPtr.Zero)
+                {
+                    IntPtr window = handle.Handle;
+                    mask = (long)objc_msgSend(window, sel_registerName("styleMask"));
+
+                    // The green button should zoom (maximise) the window instead of entering
+                    // macOS fullscreen, where the traffic lights disappear and the window looks
+                    // impossible to restore.
+                    const ulong NSWindowCollectionBehaviorFullScreenNone = 1UL << 9;
+                    ulong behavior = (ulong)objc_msgSend(window, sel_registerName("collectionBehavior"));
+                    objc_msgSendUlong(window, sel_registerName("setCollectionBehavior:"),
+                        behavior | NSWindowCollectionBehaviorFullScreenNone);
+                }
+
+                InvisibleGorillaXRay.Core.DiagnosticLog.Write(
+                    "Window",
+                    $"decorations={SystemDecorations} canResize={CanResize} " +
+                    $"state={WindowState} size={Width}x{Height} styleMask={mask}");
+            }
+            catch (Exception ex)
+            {
+                InvisibleGorillaXRay.Core.DiagnosticLog.WriteException("Window.Chrome", ex);
+            }
+        }
+
+        private void PushTrafficSample(double bytesPerSecond)
+        {
+            trafficSamples[trafficWriteIndex] = bytesPerSecond;
+            trafficWriteIndex = (trafficWriteIndex + 1) % TrafficSlotCount;
+
+            double max = 1024;
+            for (int i = 0; i < trafficSamples.Length; i++)
+                max = Math.Max(max, trafficSamples[i]);
+
+            const double width = 300;
+            const double height = 18;
+            const double inset = 2;
+            double step = (width - inset * 2) / (TrafficSlotCount - 1);
+
+            var line = new List<Avalonia.Point>(TrafficSlotCount);
+            for (int i = 0; i < TrafficSlotCount; i++)
+            {
+                double value = trafficSamples[(trafficWriteIndex + i) % TrafficSlotCount];
+                double normalized = Math.Min(1, value / max);
+                double y = height - 1 - Math.Max(1, normalized * (height - 4));
+                line.Add(new Avalonia.Point(inset + i * step, y));
+            }
+
+            if (trafficLine != null)
+                trafficLine.Points = line;
+
+            if (trafficArea != null)
+            {
+                var area = new List<Avalonia.Point>(line);
+                area.Add(new Avalonia.Point(width - inset, height));
+                area.Add(new Avalonia.Point(inset, height));
+                trafficArea.Points = area;
+            }
+        }
+
+        private void SetHomeProgress(double percent, string step)
+        {
+            if (panelConnect != null)
+                panelConnect.IsVisible = percent > 0 && percent < 100;
+
+            if (homeConnectProgress != null)
+            {
+                homeConnectProgress.Value = Math.Max(0, Math.Min(100, percent));
+                homeConnectProgress.IsVisible = percent > 0 && percent < 100;
+            }
+
+            if (homeConnectStep != null)
+                homeConnectStep.Text = percent > 0 && percent < 100 ? step : string.Empty;
+        }
+
+        private void StartTrafficMonitor()
+        {
+            if (panelHomeTraffic != null)
+                panelHomeTraffic.IsVisible = true;
+
+            trafficPrevUp = 0;
+            trafficPrevDown = 0;
+            trafficPrevAt = DateTime.MinValue;
+            trafficLogged = false;
+            trafficLogTicks = 0;
+            trafficWriteIndex = 0;
+            Array.Clear(trafficSamples, 0, trafficSamples.Length);
+
+            if (textHomeDown != null)
+                textHomeDown.Text = "↓ 0 B/s";
+            if (textHomeUp != null)
+                textHomeUp.Text = "↑ 0 B/s";
+
+            if (trafficTimer == null)
+            {
+                trafficTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+                trafficTimer.Tick += (_, _) => RefreshTraffic();
+            }
+
+            if (!trafficTimer.IsEnabled)
+                trafficTimer.Start();
+        }
+
+        private void StopTrafficMonitor()
+        {
+            trafficTimer?.Stop();
+            Interlocked.Exchange(ref trafficBusy, 0);
+            if (panelHomeTraffic != null)
+                panelHomeTraffic.IsVisible = false;
+        }
+
+        private void RefreshTraffic()
+        {
+            if (Interlocked.CompareExchange(ref trafficBusy, 1, 0) != 0)
+                return;
+
+            Task.Run(() =>
+            {
+                long up = 0;
+                long down = 0;
+                bool ok;
+
+                try { ok = XRayCoreWrapper.GetTraffic(out up, out down); }
+                catch { ok = false; }
+
+                Dispatcher.UIThread.Post(() =>
+                {
+                    try { ApplyTraffic(ok, up, down); }
+                    finally { Interlocked.Exchange(ref trafficBusy, 0); }
+                });
+            });
+        }
+
+        private void ApplyTraffic(bool ok, long up, long down)
+        {
+            if (!isConnected || textHomeDown == null || textHomeUp == null)
+                return;
+
+            DateTime now = DateTime.UtcNow;
+            if (!ok || trafficPrevAt == DateTime.MinValue)
+            {
+                trafficPrevUp = up;
+                trafficPrevDown = down;
+                trafficPrevAt = now;
+                textHomeDown.Text = "↓ 0 B/s";
+                textHomeUp.Text = "↑ 0 B/s";
+                return;
+            }
+
+            double seconds = Math.Max(0.001, (now - trafficPrevAt).TotalSeconds);
+            double downRate = Math.Max(0, down - trafficPrevDown) / seconds;
+            double upRate = Math.Max(0, up - trafficPrevUp) / seconds;
+
+            trafficPrevUp = up;
+            trafficPrevDown = down;
+            trafficPrevAt = now;
+
+            textHomeDown.Text = "↓ " + FormatRate(downRate);
+            textHomeUp.Text = "↑ " + FormatRate(upRate);
+            PushTrafficSample(downRate + upRate);
+
+            if (++trafficLogTicks % 15 == 0)
+            {
+                InvisibleGorillaXRay.Core.DiagnosticLog.Write(
+                    "Traffic",
+                    $"live: down={down} up={up} rateDown={downRate:0} rateUp={upRate:0}");
+            }
+
+            if (!trafficLogged && (downRate > 0 || upRate > 0))
+            {
+                trafficLogged = true;
+                InvisibleGorillaXRay.Core.DiagnosticLog.Write(
+                    "Traffic",
+                    $"counters live: down={down} up={up} rateDown={downRate:0} rateUp={upRate:0}");
+            }
+        }
+
+        private static string FormatRate(double bytesPerSecond)
+        {
+            if (bytesPerSecond < 1024)
+                return string.Format("{0:0} B/s", bytesPerSecond);
+            if (bytesPerSecond < 1024 * 1024)
+                return string.Format("{0:0.0} KB/s", bytesPerSecond / 1024);
+            return string.Format("{0:0.00} MB/s", bytesPerSecond / (1024 * 1024));
         }
 
         private void InitializeConnectionInfoTimer()

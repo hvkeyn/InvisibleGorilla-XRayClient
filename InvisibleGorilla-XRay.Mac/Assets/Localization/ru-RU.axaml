@@ -43,6 +43,11 @@
     <x:String x:Key="Lang.ConnectionInfo.IpLabel">IP-адрес</x:String>
     <x:String x:Key="Lang.ConnectionInfo.LocationLabel">Местоположение</x:String>
     <x:String x:Key="Lang.ConnectionInfo.ProviderLabel">Провайдер</x:String>
+    <x:String x:Key="Lang.ConnectionInfo.TrafficLabel">Трафик</x:String>
+    <x:String x:Key="Lang.Home.Step.Connecting">Подключение…</x:String>
+    <x:String x:Key="Lang.Home.Step.Core">Запуск ядра…</x:String>
+    <x:String x:Key="Lang.Home.Step.Proxy">Включение прокси…</x:String>
+    <x:String x:Key="Lang.Home.Step.Running">Подключено</x:String>
 
     <x:String x:Key="Lang.Message.NoServerConfiguration">Нет конфигурации сервера</x:String>
     <x:String x:Key="Lang.Message.ConfigHint">Нажмите плюс, чтобы добавить новый</x:String>

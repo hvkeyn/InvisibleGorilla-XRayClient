@@ -707,6 +707,21 @@ namespace InvisibleGorillaXRay.Mac.Views
 
         private void DeleteConfig(Config config, GroupType group)
         {
+            // The Avalonia head used to refresh the list without removing the file, so the
+            // entry came straight back. WPF deletes from its Config component; do it here.
+            if (!string.IsNullOrWhiteSpace(config.Path))
+            {
+                try
+                {
+                    if (File.Exists(config.Path))
+                        File.Delete(config.Path);
+                }
+                catch (Exception ex)
+                {
+                    InvisibleGorillaXRay.Core.DiagnosticLog.WriteException("MacServerWindow.DeleteConfig", ex);
+                }
+            }
+
             onDeleteConfig.Invoke(group, config.Path);
             groupPath = config.Path;
             if (group == GroupType.SUBSCRIPTION)
