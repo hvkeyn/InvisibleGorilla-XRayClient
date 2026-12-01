@@ -52,10 +52,10 @@ namespace InvisibleGorillaXRay.Core
                     if (protocol.Length == 0 || protocol == "freedom" || protocol == "blackhole" || protocol == "dns")
                         continue;
 
+                    // Only normalise masks the core can parse. Do NOT inject mux or hello
+                    // fragmentation: these servers reject VLESS mux, and with it every session
+                    // came up, moved a few kilobytes and then hung forever.
                     changed |= NormalizeMasks(outbound);
-
-                    if (mobileNetwork)
-                        changed |= ApplyMobileProfile(outbound);
                 }
 
                 return changed ? root.ToString(Newtonsoft.Json.Formatting.None) : json;
