@@ -78,7 +78,7 @@ namespace InvisibleGorillaXRay.Models
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue("10.0.236.10")]
         public string TunIp;
 
-        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue("8.8.8.8")]
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue("77.88.8.8,1.1.1.1")]
         public string Dns;
 
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(LogLevel.NONE)]
@@ -132,7 +132,7 @@ namespace InvisibleGorillaXRay.Models
             this.ProxyPort = 10801;
             this.TunPort = 10802;
             this.TestPort = 10803;
-            this.Dns = "8.8.8.8";
+            this.Dns = "77.88.8.8,1.1.1.1";
             this.LogLevel = LogLevel.NONE;
             this.LogPath = Values.Directory.LOGS;
             this.AppRulesMode = AppRulesMode.ALL_APPS;

@@ -56,6 +56,7 @@ namespace InvisibleGorillaXRay.Core
                     // fragmentation: these servers reject VLESS mux, and with it every session
                     // came up, moved a few kilobytes and then hung forever.
                     changed |= NormalizeMasks(outbound);
+                    changed |= ApplyKeepAlive(outbound);
                 }
 
                 return changed ? root.ToString(Newtonsoft.Json.Formatting.None) : json;
@@ -67,6 +68,47 @@ namespace InvisibleGorillaXRay.Core
             }
         }
 
+        /// <summary>
+        /// An idle TCP flow through the tunnel is often dropped by carrier filters without a
+        /// FIN, leaving the client waiting on a dead socket. Keepalive makes the connection
+        /// check itself instead of hanging until the browser times out.
+        /// </summary>
+        private static bool ApplyKeepAlive(JObject outbound)
+        {
+            if (outbound["streamSettings"] is not JObject stream)
+                return false;
+
+            string network = stream.Value<string>("network") ?? "tcp";
+            if (!string.Equals(network, "tcp", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (stream["sockopt"] is not JObject sockopt)
+            {
+                sockopt = new JObject();
+                stream["sockopt"] = sockopt;
+            }
+
+            bool changed = false;
+            if (sockopt["tcpNoDelay"] == null)
+            {
+                sockopt["tcpNoDelay"] = true;
+                changed = true;
+            }
+
+            if (sockopt["tcpKeepAliveIdle"] == null)
+            {
+                sockopt["tcpKeepAliveIdle"] = 25;
+                changed = true;
+            }
+
+            if (sockopt["tcpKeepAliveInterval"] == null)
+            {
+                sockopt["tcpKeepAliveInterval"] = 10;
+                changed = true;
+            }
+
+            return changed;
+        }
         private static bool NormalizeMasks(JObject outbound)
         {
             bool changed = false;

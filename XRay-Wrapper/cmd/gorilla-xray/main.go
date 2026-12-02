@@ -246,21 +246,46 @@ func testConnection(config *core.Config, port int) int {
 	}
 
 	start := time.Now()
-	resp, err := client.Head("https://www.gstatic.com/generate_204")
+
+	// One blocked target must not turn into "the tunnel is dead": gstatic.com is
+	// unreliable in RU, so the probe walks several endpoints and succeeds on the
+	// first usable answer. Anything in 2xx/3xx/204 counts as "the tunnel works".
+	targets := []string{
+		"https://speed.cloudflare.com/__down?bytes=0",
+		"https://ya.ru/",
+		"https://api.ipify.org/",
+		"https://captive.apple.com/hotspot-detect.html",
+		"https://www.gstatic.com/generate_204",
+	}
+
+	var lastErr error
+	var lastStatus int
+	for _, target := range targets {
+		resp, err := client.Head(target)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+
+		status := resp.StatusCode
+		if resp.Body != nil {
+			resp.Body.Close()
+		}
+
+		if status >= 200 && status < 400 {
+			server.Close()
+			return int(time.Since(start).Milliseconds())
+		}
+
+		lastStatus = status
+	}
+
 	server.Close()
 
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "timeout: %v\n", err)
-		return -1
+	if lastStatus != 0 {
+		fmt.Fprintf(os.Stderr, "unexpected status: %d\n", lastStatus)
+	} else if lastErr != nil {
+		fmt.Fprintf(os.Stderr, "timeout: %v\n", lastErr)
 	}
-	if resp.Body != nil {
-		resp.Body.Close()
-	}
-
-	if resp.StatusCode == 204 {
-		return int(time.Since(start).Milliseconds())
-	}
-
-	fmt.Fprintf(os.Stderr, "unexpected status: %d\n", resp.StatusCode)
 	return -1
 }

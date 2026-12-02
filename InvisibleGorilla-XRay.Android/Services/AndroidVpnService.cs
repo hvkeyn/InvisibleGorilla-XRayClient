@@ -263,7 +263,7 @@ namespace InvisibleGorillaXRay.Android.Services
             bool udpEnabled = intent.GetBooleanExtra(ExtraUdpEnabled, true);
             bool enableIpv6 = intent.GetBooleanExtra(ExtraEnableIpv6, true);
             string tunAddress = intent.GetStringExtra(ExtraTunAddress)?.Trim() ?? "10.0.236.10";
-            string dns = intent.GetStringExtra(ExtraDns)?.Trim() ?? "8.8.8.8";
+            string dns = intent.GetStringExtra(ExtraDns)?.Trim() ?? "77.88.8.8,1.1.1.1";
             string bypassServer = intent.GetStringExtra(ExtraBypassServer)?.Trim() ?? string.Empty;
             string sessionName = intent.GetStringExtra(ExtraSessionName)?.Trim() ?? "Invisible Gorilla XRay";
             AppRulesMode appRulesMode = NormalizeAppRulesMode(intent.GetIntExtra(ExtraAppRulesMode, (int)AppRulesMode.ALL_APPS));
