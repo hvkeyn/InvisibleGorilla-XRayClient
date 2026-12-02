@@ -168,6 +168,11 @@ namespace InvisibleGorillaXRay.Core
             catch (Exception ex) { DiagnosticLog.WriteException("Config.SetAssetPath", ex); }
         }
 
+        /// <summary>
+        /// Set by the run pipeline: when UDP is off, QUIC (udp/443) must be rejected instead of
+        /// being silently black-holed.
+        /// </summary>
+        public static bool IsUdpEnabledForCurrentSession { get; set; } = true;
         private static string LoadConfigThroughCore(string path, string format)
         {
             EnsureAssetPath();
@@ -181,6 +186,7 @@ namespace InvisibleGorillaXRay.Core
                         .Replace("\"splithttpSettings\"", "\"xhttpSettings\"")
                         .Replace("\"splithttp\"", "\"xhttp\"");
                     sanitized = DpiHardening.Apply(sanitized);
+                    sanitized = TrafficGuards.Apply(sanitized, IsUdpEnabledForCurrentSession);
 
 
                     tempPath = System.IO.Path.Combine(
@@ -393,6 +399,7 @@ namespace InvisibleGorillaXRay.Core
                 System.IO.Path.Combine(configuredLogDirectory, configName));
             bool isSocks = getProtocol.Invoke() == Protocol.SOCKS || mode == Mode.TUN;
             bool isUdpEnabled = getUdpEnabled.Invoke();
+            IsUdpEnabledForCurrentSession = isUdpEnabled;
             bool systemProxy = getSystemProxyUsed.Invoke();
             LocalProxyCredentials localProxyCredentials = CreateLocalProxyCredentials(mode, isSocks);
             activeLocalProxyCredentials = localProxyCredentials;
@@ -425,6 +432,10 @@ namespace InvisibleGorillaXRay.Core
                     bool lanAccess = LanAccessEnabled;
                     if (lanAccess)
                         DiagnosticLog.Write("Run", $"LAN access enabled: listener binds 0.0.0.0:{proxyPort}");
+
+                    // Guards run on the final config, whatever path produced it (file, core
+                    // loader or subscription), so a disabled UDP actually rejects QUIC.
+                    config = TrafficGuards.Apply(config, isUdpEnabled);
 
                     XRayCoreWrapper.StartServer(
                         config,

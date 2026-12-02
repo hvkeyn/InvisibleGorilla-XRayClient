@@ -22,6 +22,8 @@ namespace InvisibleGorillaXRay.Core
     public class InvisibleGorillaXRayCore
     {
         /// <summary>Bind the local listener to all interfaces so LAN clients can use it.</summary>
+        public static bool IsUdpEnabledForCurrentSession { get; set; } = true;
+
         public static bool LanAccessEnabled { get; set; }
 
         private volatile bool stopRequested;
@@ -283,6 +285,7 @@ namespace InvisibleGorillaXRay.Core
             string logPath = System.IO.Path.GetFullPath($"{getLogPath.Invoke()}/{configName}");
             bool isSocks = getProtocol.Invoke() == Protocol.SOCKS || mode == Mode.TUN;
             bool isUdpEnabled = getUdpEnabled.Invoke();
+            IsUdpEnabledForCurrentSession = isUdpEnabled;
             bool systemProxy = getSystemProxyUsed.Invoke();
             LocalProxyCredentials localProxyCredentials = CreateLocalProxyCredentials(mode, isSocks);
             ActiveTunnelSession.Set(mode, localProxyCredentials);
@@ -312,6 +315,8 @@ namespace InvisibleGorillaXRay.Core
                     DiagnosticLog.Write("ServerThread", "Calling XRayCoreWrapper.StartServer...");
                     if (LanAccessEnabled)
                         DiagnosticLog.Write("Run", $"LAN access enabled: listener binds 0.0.0.0:{proxyPort}");
+
+                    config = TrafficGuards.Apply(config, isUdpEnabled);
 
                     XRayCoreWrapper.StartServer(
                         config,

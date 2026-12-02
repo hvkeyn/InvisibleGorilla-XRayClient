@@ -21,6 +21,34 @@ namespace InvisibleGorillaXRay
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            // Support flow: "Invisible Gorilla XRay.exe --export-diagnostics" writes a zip next
+            // to the app and exits, without touching the tunnel or the system proxy.
+            if (System.Linq.Enumerable.Any(e.Args, arg => string.Equals(arg, "--export-diagnostics", StringComparison.OrdinalIgnoreCase)))
+            {
+                try
+                {
+                    string root = System.IO.Path.GetFullPath(Values.Directory.ROOT);
+                    string archive = Services.Diagnostics.DiagnosticsExporter.Export(root);
+                    MessageBox.Show(
+                        $"Diagnostics saved to:\n{archive}",
+                        "Invisible Gorilla XRay",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                }
+                catch (Exception ex)
+                {
+                    Core.DiagnosticLog.WriteException("App.ExportDiagnostics", ex);
+                    MessageBox.Show(
+                        $"Diagnostics failed: {ex.Message}",
+                        "Invisible Gorilla XRay",
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                }
+
+                Shutdown();
+                return;
+            }
+
             WindowsStaleTunCleanup.TryDisableStaleTunnel();
             ReportIntegrityLevel();
             InitializeAppManager();

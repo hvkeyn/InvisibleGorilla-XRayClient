@@ -418,6 +418,30 @@ namespace InvisibleGorillaXRay.Android
                 }
             }
 
+            // Diagnostic helper: build a support archive (no configs, no keys) in Downloads.
+            if (intent.GetIntExtra("exportDiagnostics", 0) == 1)
+            {
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        string root = System.IO.Path.GetFullPath(InvisibleGorillaXRay.Values.Directory.ROOT);
+                        string downloads = global::Android.OS.Environment
+                            .GetExternalStoragePublicDirectory(global::Android.OS.Environment.DirectoryDownloads)!
+                            .AbsolutePath;
+                        string target = System.IO.Path.Combine(downloads, "InvisibleGorilla-XRay");
+                        System.IO.Directory.CreateDirectory(target);
+
+                        string archive = InvisibleGorillaXRay.Core.DiagnosticsExporter.Export(root, target);
+                        InvisibleGorillaXRay.Core.DiagnosticLog.Write("MainActivity", $"exportDiagnostics -> {archive}");
+                    }
+                    catch (Exception exportError)
+                    {
+                        InvisibleGorillaXRay.Core.DiagnosticLog.WriteException("MainActivity.ExportDiagnostics", exportError);
+                    }
+                });
+            }
+
             // Diagnostic helper: copy the core log of the current config to Downloads.
             if (intent.GetIntExtra("dumpCoreLog", 0) == 1)
             {
