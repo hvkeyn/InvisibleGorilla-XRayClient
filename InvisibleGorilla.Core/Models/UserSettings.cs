@@ -36,7 +36,9 @@ namespace InvisibleGorillaXRay.Models
         public bool IsUdpEnable;
 
         // Android: drop QUIC (UDP/443) so video falls back to TCP through the proxy.
-        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(false)]
+        // QUIC (UDP/443) is the first thing carriers throttle; a browser that keeps trying it
+        // looks like "the page never loads". Block it unless the user turns it off.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(true)]
         public bool BlockQuic;
 
         // Pick the fastest reachable node of a subscription before connecting.
@@ -80,6 +82,9 @@ namespace InvisibleGorillaXRay.Models
 
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue("77.88.8.8,1.1.1.1")]
         public string Dns;
+
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(0)]
+        public int SettingsVersion;
 
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(LogLevel.NONE)]
         public LogLevel LogLevel;

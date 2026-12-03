@@ -57,6 +57,12 @@ namespace InvisibleGorillaXRay.Core
                     // came up, moved a few kilobytes and then hung forever.
                     changed |= NormalizeMasks(outbound);
                     changed |= ApplyKeepAlive(outbound);
+
+                    // On mobile carriers the first packets of a flow are the ones that get
+                    // fingerprinted. Splitting the TLS hello (no mux: these servers reject it)
+                    // measurably reduces stalls on hostile networks.
+                    if (mobileNetwork)
+                        changed |= ApplyHelloSplit(outbound);
                 }
 
                 return changed ? root.ToString(Newtonsoft.Json.Formatting.None) : json;
@@ -73,6 +79,38 @@ namespace InvisibleGorillaXRay.Core
         /// FIN, leaving the client waiting on a dead socket. Keepalive makes the connection
         /// check itself instead of hanging until the browser times out.
         /// </summary>
+        private static bool ApplyHelloSplit(JObject outbound)
+        {
+            if (outbound["streamSettings"] is not JObject stream)
+                return false;
+
+            string network = stream.Value<string>("network") ?? "tcp";
+            string security = stream.Value<string>("security") ?? "none";
+            if (!string.Equals(network, "tcp", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (!string.Equals(security, "reality", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(security, "tls", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (stream["sockopt"] is not JObject sockopt)
+            {
+                sockopt = new JObject();
+                stream["sockopt"] = sockopt;
+            }
+
+            if (sockopt["fragment"] != null)
+                return false;
+
+            sockopt["fragment"] = new JObject
+            {
+                ["packets"] = "tlshello",
+                ["length"] = new JObject { ["from"] = 100, ["to"] = 200 },
+                ["interval"] = new JObject { ["from"] = 10, ["to"] = 20 }
+            };
+
+            DiagnosticLog.Write("DpiHardening", "Mobile profile: TLS hello split enabled (100-200 bytes)");
+            return true;
+        }
         private static bool ApplyKeepAlive(JObject outbound)
         {
             if (outbound["streamSettings"] is not JObject stream)

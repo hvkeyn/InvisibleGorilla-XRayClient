@@ -24,8 +24,60 @@ namespace InvisibleGorillaXRay.Handlers
             this.userSettings = LoadUserSettings();
         }
 
+        private const int CurrentSettingsVersion = 2;
+
+        /// <summary>
+        /// One-time defaults that existing profiles must inherit: the public DNS server that is
+        /// filtered on mobile networks and QUIC pass-through were both behind the "30 seconds,
+        /// then silence" reports.
+        /// </summary>
+        private static UserSettings ApplyMigrations(UserSettings settings, bool persist)
+        {
+            if (settings == null || settings.SettingsVersion >= CurrentSettingsVersion)
+                return settings;
+
+            bool changed = false;
+
+            if (string.IsNullOrWhiteSpace(settings.Dns) || settings.Dns.Trim() == "8.8.8.8")
+            {
+                settings.Dns = "77.88.8.8,1.1.1.1";
+                changed = true;
+            }
+
+            if (!settings.BlockQuic)
+            {
+                settings.BlockQuic = true;
+                changed = true;
+            }
+
+            settings.SettingsVersion = CurrentSettingsVersion;
+
+            if (changed)
+            {
+                DiagnosticLog.Write("Settings", $"Migrated settings: dns={settings.Dns}, blockQuic={settings.BlockQuic}");
+
+                if (persist)
+                {
+                    try
+                    {
+                        File.WriteAllText(Path.USER_SETTINGS, JsonConvert.SerializeObject(settings, Formatting.Indented));
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticLog.WriteException("Settings.Migrate", ex);
+                    }
+                }
+            }
+
+            return settings;
+        }
+
         public void UpdateUserSettings(UserSettings userSettings)
         {
+            // A profile loaded before the migration is saved back from the UI state; migrating
+            // here as well keeps the new defaults from being overwritten with the old values.
+            userSettings = ApplyMigrations(userSettings, persist: false);
+
             this.userSettings.Language = userSettings.Language;
             this.userSettings.Mode = userSettings.Mode;
             this.userSettings.Protocol = userSettings.Protocol;
@@ -45,6 +97,7 @@ namespace InvisibleGorillaXRay.Handlers
             this.userSettings.TestPort = userSettings.TestPort;
             this.userSettings.TunIp = userSettings.TunIp;
             this.userSettings.Dns = userSettings.Dns;
+            this.userSettings.SettingsVersion = userSettings.SettingsVersion;
             this.userSettings.LogPath = NormalizePath(userSettings.LogPath, Values.Directory.LOGS);
             this.userSettings.AppRulesMode = userSettings.AppRulesMode;
             this.userSettings.AppRules = CloneAppRules(userSettings.AppRules);
@@ -94,13 +147,13 @@ namespace InvisibleGorillaXRay.Handlers
 
             UserSettings loaded = TryLoad(Path.USER_SETTINGS);
             if (loaded != null)
-                return NormalizePaths(loaded);
+                return ApplyMigrations(NormalizePaths(loaded), persist: true);
 
             UserSettings backup = TryLoad(Path.USER_SETTINGS + ".bak");
             if (backup != null)
             {
                 DiagnosticLog.Write("Settings", "Settings.json is unreadable; restored from Settings.json.bak");
-                return NormalizePaths(backup);
+                return ApplyMigrations(NormalizePaths(backup), persist: true);
             }
 
             return NormalizePaths(new UserSettings());
@@ -123,6 +176,53 @@ namespace InvisibleGorillaXRay.Handlers
                     DiagnosticLog.WriteException("Settings.Load", ex);
                     return null;
                 }
+            }
+
+            UserSettings Migrate(UserSettings settings) => MigrateSettings(settings, persist: true);
+
+            /// <summary>
+            /// One-time defaults that existing profiles must inherit: an unreachable DNS server
+            /// and QUIC pass-through were both part of the "30 seconds, then silence" reports.
+            /// </summary>
+            UserSettings MigrateSettings(UserSettings settings, bool persist)
+            {
+                const int CurrentVersion = 2;
+                if (settings.SettingsVersion >= CurrentVersion)
+                    return settings;
+
+                bool changed = false;
+
+                if (string.IsNullOrWhiteSpace(settings.Dns)
+                    || settings.Dns.Trim() == "8.8.8.8")
+                {
+                    settings.Dns = "77.88.8.8,1.1.1.1";
+                    changed = true;
+                }
+
+                if (!settings.BlockQuic)
+                {
+                    settings.BlockQuic = true;
+                    changed = true;
+                }
+
+                settings.SettingsVersion = CurrentVersion;
+
+                if (changed && persist)
+                {
+                    try
+                    {
+                        File.WriteAllText(
+                            Path.USER_SETTINGS,
+                            JsonConvert.SerializeObject(settings, Formatting.Indented));
+                        DiagnosticLog.Write("Settings", "Migrated settings: DNS list and QUIC blocking");
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticLog.WriteException("Settings.Migrate", ex);
+                    }
+                }
+
+                return settings;
             }
 
             UserSettings NormalizePaths(UserSettings settings)

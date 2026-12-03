@@ -3987,7 +3987,7 @@ namespace InvisibleGorillaXRay.Android.Views
         private void NoteTunnelProbeFailure()
         {
             tunnelProbeFailures++;
-            if (tunnelProbeFailures < 3)
+            if (tunnelProbeFailures < 2)
                 return;
 
             // On mobile a node can come up but carry nothing; move to the next local config
