@@ -3280,6 +3280,10 @@ namespace InvisibleGorillaXRay.Android.Views
         // without tapping the button.
         internal static bool PendingRun;
 
+        // Diagnostic hook: run N downloads of the given size through the live tunnel and log
+        // how far each one gets. Lets a maintainer measure carrier stalls without a browser.
+        internal static int PendingSpeedTestBytes;
+
         private Avalonia.Threading.DispatcherTimer? adbRunPoller;
 
         private void StartAdbRunPoller()
@@ -3292,6 +3296,13 @@ namespace InvisibleGorillaXRay.Android.Views
                 };
                 adbRunPoller.Tick += (_, _) =>
                 {
+                    int speedTestBytes = PendingSpeedTestBytes;
+                    if (speedTestBytes > 0)
+                    {
+                        PendingSpeedTestBytes = 0;
+                        _ = RunSpeedTestAsync(speedTestBytes);
+                    }
+
                     if (!PendingRun)
                         return;
 
@@ -3314,6 +3325,65 @@ namespace InvisibleGorillaXRay.Android.Views
             }
         }
 
+        private async Task RunSpeedTestAsync(int bytes)
+        {
+            try
+            {
+                IWebProxy? proxy = core?.CreateActiveProbeProxy();
+                if (proxy == null)
+                {
+                    DiagnosticLog.Write("SpeedTest", "No active tunnel proxy; test skipped");
+                    return;
+                }
+
+                // HttpClient on Android/.NET cannot speak SOCKS5 through WebProxy; the probe
+                // helper dials the handshake itself and hands the socket to the handler.
+                using SocketsHttpHandler socksHandler = new() { ConnectTimeout = TimeSpan.FromSeconds(15) };
+                InvisibleGorillaXRay.Services.Socks5Http.Attach(socksHandler, proxy);
+
+                using HttpClient client = new(socksHandler, disposeHandler: false)
+                {
+                    Timeout = TimeSpan.FromSeconds(25)
+                };
+
+                for (int attempt = 1; attempt <= 6; attempt++)
+                {
+                    System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+                    long received = 0;
+                    string outcome = "ok";
+
+                    try
+                    {
+                        using HttpResponseMessage response = await client.GetAsync(
+                            $"https://speed.cloudflare.com/__down?bytes={bytes}&i={attempt}",
+                            HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+                        response.EnsureSuccessStatusCode();
+
+                        using Stream stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                        byte[] buffer = new byte[64 * 1024];
+                        int read;
+                        while ((read = await stream.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+                            received += read;
+                    }
+                    catch (Exception ex)
+                    {
+                        outcome = ex.GetType().Name + ": " + ex.Message;
+                    }
+
+                    watch.Stop();
+                    bool stalled = received < bytes;
+                    DiagnosticLog.Write(
+                        "SpeedTest",
+                        $"run {attempt}: {received}/{bytes} bytes in {watch.ElapsedMilliseconds} ms " +
+                        $"({(received * 1000.0 / Math.Max(1, watch.ElapsedMilliseconds)):F0} B/s)" +
+                        (stalled ? $" STALLED ({outcome})" : " complete"));
+                }
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.WriteException("MainView.RunSpeedTestAsync", ex);
+            }
+        }
         private void TryRunPendingAdbStart()
         {
             try

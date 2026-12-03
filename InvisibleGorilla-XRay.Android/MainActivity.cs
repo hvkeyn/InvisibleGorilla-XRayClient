@@ -476,6 +476,13 @@ namespace InvisibleGorillaXRay.Android
                 });
             }
 
+            // Diagnostic helper: download N bytes through the live tunnel and log stalls.
+            if (intent.GetIntExtra("speedTest", 0) is int speedBytes && speedBytes > 0)
+            {
+                InvisibleGorillaXRay.Android.Views.MainView.PendingSpeedTestBytes = speedBytes;
+                InvisibleGorillaXRay.Core.DiagnosticLog.Write("MainActivity", $"speedTest requested: {speedBytes} bytes");
+            }
+
             // Diagnostic helper: probe every config exactly like the list does.
             if (intent.GetIntExtra("probeList", 0) == 1)
             {
