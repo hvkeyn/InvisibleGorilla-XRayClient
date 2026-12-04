@@ -980,13 +980,27 @@ namespace InvisibleGorillaXRay.Core
                             LocalizationService.GetTerm(MapOpenFluxError(start.Content?.ToString())));
                     }
 
-                    if (!openFluxManager.WaitForPeer(25000))
+                    if (openFluxManager.CaptchaRequired)
+                    {
+                        // Yandex wants a solved captcha; probing the exit for 75 seconds only
+                        // hides the real reason behind a generic peer error.
+                        openFluxManager.Stop();
+                        throw new InvalidOperationException(MapOpenFluxError("captcha"));
+                    }
+
+                    if (!openFluxManager.WaitForPeer(75000))
                     {
                         bool canceled = openFluxManager.IsSessionCanceled;
+                        string peerError = openFluxManager.LastPeerError;
                         openFluxManager.Stop();
                         if (canceled)
                             break;
-                        throw new InvalidOperationException("Lang.OpenFlux.Error.Peer");
+
+                        DiagnosticLog.Write("Run", $"OpenFlux peer probe failed: {peerError}");
+                        throw new InvalidOperationException(
+                            openFluxManager.CaptchaRequired
+                                ? MapOpenFluxError("captcha")
+                                : MapOpenFluxError("peer"));
                     }
 
                     int socksPort = openFluxManager.BoundSocksPort;

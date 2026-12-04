@@ -261,6 +261,12 @@ namespace InvisibleGorillaXRay.Handlers.OpenFlux
 
         public bool IsSessionCanceled => sessionStop;
 
+        /// <summary>Set while the carrier wants a captcha; retrying the probe is pointless then.</summary>
+        public bool CaptchaRequired { get; private set; }
+
+        /// <summary>Last peer-probe failure text, surfaced to the UI instead of a generic error.</summary>
+        public string LastPeerError { get; private set; } = "";
+
         public bool WaitForPeer(int timeoutMs)
         {
             int port = BoundSocksPort;
@@ -269,7 +275,11 @@ namespace InvisibleGorillaXRay.Handlers.OpenFlux
 
             bool ok = ProbePeer(port, timeoutMs, singleAttempt: false);
             if (ok && Status != OpenFluxClientStatus.Error)
+            {
+                CaptchaRequired = false;
+                LastPeerError = "";
                 SetStatus(OpenFluxClientStatus.Connected, "");
+            }
             else if (!ok && Status != OpenFluxClientStatus.Error)
                 SetStatus(OpenFluxClientStatus.WaitingPeer, "peer");
             return ok;
@@ -445,6 +455,7 @@ namespace InvisibleGorillaXRay.Handlers.OpenFlux
                 || line.IndexOf("captcha solve", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 DiagnosticLog.Write(Tag, "The carrier wants a captcha; open the document in a browser to refresh cookies");
+                CaptchaRequired = true;
                 SetStatus(OpenFluxClientStatus.Error, "captcha");
                 return;
             }
@@ -665,9 +676,26 @@ namespace InvisibleGorillaXRay.Handlers.OpenFlux
             string lastError = "";
             while (DateTime.UtcNow < until && !sessionStop)
             {
+                // Several echo hosts: a single filtered endpoint looked like a dead exit.
+                string[] probes = { "api.ipify.org", "ifconfig.me", "icanhazip.com" };
+
                 try
                 {
-                    string body = Socks5Http.GetHttpsBody("127.0.0.1", socksPort, "api.ipify.org", "/", attemptMs);
+                    string body = null;
+                    foreach (string probeHost in probes)
+                    {
+                        try
+                        {
+                            body = Socks5Http.GetHttpsBody("127.0.0.1", socksPort, probeHost, "/", attemptMs);
+                            if (!string.IsNullOrWhiteSpace(body))
+                                break;
+                        }
+                        catch (Exception inner)
+                        {
+                            lastError = inner.Message;
+                        }
+                    }
+
                     string ip = (body ?? "").Trim();
                     if (ip.Length >= 7 && ip.IndexOf('.') > 0)
                     {
@@ -690,7 +718,8 @@ namespace InvisibleGorillaXRay.Handlers.OpenFlux
                 Thread.Sleep(400);
             }
 
-            DiagnosticLog.Write(Tag, $"peer probe failed: {lastError}");
+            LastPeerError = string.IsNullOrWhiteSpace(lastError) ? "no answer from the exit" : lastError;
+            DiagnosticLog.Write(Tag, $"peer probe failed: {LastPeerError}");
             return false;
         }
 
