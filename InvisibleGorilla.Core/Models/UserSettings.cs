@@ -41,6 +41,15 @@ namespace InvisibleGorillaXRay.Models
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(true)]
         public bool BlockQuic;
 
+        // "YouTube WS" analog borrowed from zapret: video traffic gets its own outbound with a
+        // clamped TCP window, which keeps googlevideo flowing when the carrier throttles it.
+        // Android/Linux only (Windows has no TCP_WINDOW_CLAMP).
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(false)]
+        public bool YoutubeWsMode;
+
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(65535)]
+        public int YoutubeWsClamp;
+
         // Pick the fastest reachable node of a subscription before connecting.
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(true)]
         public bool IsAutoSelectBest = true;
@@ -248,6 +257,10 @@ namespace InvisibleGorillaXRay.Models
         public bool GetUdpEnabled() => IsUdpEnable;
 
         public bool GetBlockQuic() => BlockQuic;
+
+        public bool GetYoutubeWsMode() => YoutubeWsMode;
+
+        public int GetYoutubeWsClamp() => YoutubeWsClamp > 0 ? YoutubeWsClamp : 65535;
 
         public bool GetAutoSelectBest() => IsAutoSelectBest;
 

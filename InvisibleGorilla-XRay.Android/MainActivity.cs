@@ -476,6 +476,13 @@ namespace InvisibleGorillaXRay.Android
                 });
             }
 
+            // Diagnostic helper: force the zapret-style YouTube WS mode for one run.
+            if (intent.GetIntExtra("youtubeWs", -1) is int youtubeWs && youtubeWs >= 0)
+            {
+                InvisibleGorillaXRay.Android.Views.MainView.PendingYoutubeWs = youtubeWs == 1;
+                InvisibleGorillaXRay.Core.DiagnosticLog.Write("MainActivity", $"youtubeWs override={youtubeWs == 1}");
+            }
+
             // Diagnostic helper: download N bytes through the live tunnel and log stalls.
             if (intent.GetIntExtra("speedTest", 0) is int speedBytes && speedBytes > 0)
             {

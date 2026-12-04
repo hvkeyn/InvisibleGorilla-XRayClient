@@ -24,6 +24,9 @@ namespace InvisibleGorillaXRay.Core
         /// <summary>Bind the local listener to all interfaces so LAN clients can use it.</summary>
         public static bool IsUdpEnabledForCurrentSession { get; set; } = true;
 
+        public static bool YoutubeWsEnabled { get; set; }
+        public static int YoutubeWsClamp { get; set; } = 65535;
+
         public static bool LanAccessEnabled { get; set; }
 
         private volatile bool stopRequested;
@@ -317,6 +320,7 @@ namespace InvisibleGorillaXRay.Core
                         DiagnosticLog.Write("Run", $"LAN access enabled: listener binds 0.0.0.0:{proxyPort}");
 
                     config = TrafficGuards.Apply(config, isUdpEnabled);
+                    config = TrafficGuards.ApplyYoutubeClamp(config, YoutubeWsEnabled, YoutubeWsClamp);
 
                     XRayCoreWrapper.StartServer(
                         config,

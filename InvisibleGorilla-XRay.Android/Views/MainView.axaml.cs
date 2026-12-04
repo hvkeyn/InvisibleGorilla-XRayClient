@@ -3284,6 +3284,9 @@ namespace InvisibleGorillaXRay.Android.Views
         // how far each one gets. Lets a maintainer measure carrier stalls without a browser.
         internal static int PendingSpeedTestBytes;
 
+        // Test override for the zapret-style YouTube WS mode (null = use the setting).
+        internal static bool? PendingYoutubeWs;
+
         private Avalonia.Threading.DispatcherTimer? adbRunPoller;
 
         private void StartAdbRunPoller()
@@ -6094,6 +6097,12 @@ namespace InvisibleGorillaXRay.Android.Views
 
         private void OnRunClick(object? sender, RoutedEventArgs e)
         {
+            // zapret-style YouTube WS: the run pipeline needs the current values.
+            InvisibleGorillaXRay.Core.InvisibleGorillaXRayCore.YoutubeWsEnabled =
+                PendingYoutubeWs ?? settingsHandler.UserSettings.GetYoutubeWsMode();
+            InvisibleGorillaXRay.Core.InvisibleGorillaXRayCore.YoutubeWsClamp =
+                settingsHandler.UserSettings.GetYoutubeWsClamp();
+
             // Everything below must start on the UI thread: the worker posts back here and
             // the app lists are read from the live templates.
             if (!Dispatcher.UIThread.CheckAccess())

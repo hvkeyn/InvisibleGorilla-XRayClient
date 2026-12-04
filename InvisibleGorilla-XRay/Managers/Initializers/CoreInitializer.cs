@@ -1,4 +1,4 @@
-﻿namespace InvisibleGorillaXRay.Managers.Initializers
+namespace InvisibleGorillaXRay.Managers.Initializers
 {
     using Core;
     using Handlers;
@@ -16,6 +16,9 @@
         {
             ConfigHandler configHandler = handlersManager.GetHandler<ConfigHandler>();
             SettingsHandler settingsHandler = handlersManager.GetHandler<SettingsHandler>();
+
+            InvisibleGorillaXRayCore.YoutubeWsEnabled = settingsHandler.UserSettings.GetYoutubeWsMode();
+            InvisibleGorillaXRayCore.YoutubeWsClamp = settingsHandler.UserSettings.GetYoutubeWsClamp();
             ProxyHandler proxyHandler = handlersManager.GetHandler<ProxyHandler>();
             TunnelHandler tunnelHandler = handlersManager.GetHandler<TunnelHandler>();
 

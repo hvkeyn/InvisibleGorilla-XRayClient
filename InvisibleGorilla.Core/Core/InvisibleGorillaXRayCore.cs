@@ -173,6 +173,11 @@ namespace InvisibleGorillaXRay.Core
         /// being silently black-holed.
         /// </summary>
         public static bool IsUdpEnabledForCurrentSession { get; set; } = true;
+
+        // zapret-style "YouTube WS": video traffic gets a separate outbound with a clamped
+        // TCP window (Linux/Android only).
+        public static bool YoutubeWsEnabled { get; set; }
+        public static int YoutubeWsClamp { get; set; } = 65535;
         private static string LoadConfigThroughCore(string path, string format)
         {
             EnsureAssetPath();
@@ -187,6 +192,7 @@ namespace InvisibleGorillaXRay.Core
                         .Replace("\"splithttp\"", "\"xhttp\"");
                     sanitized = DpiHardening.Apply(sanitized);
                     sanitized = TrafficGuards.Apply(sanitized, IsUdpEnabledForCurrentSession);
+                    sanitized = TrafficGuards.ApplyYoutubeClamp(sanitized, YoutubeWsEnabled, YoutubeWsClamp);
 
 
                     tempPath = System.IO.Path.Combine(
@@ -436,6 +442,7 @@ namespace InvisibleGorillaXRay.Core
                     // Guards run on the final config, whatever path produced it (file, core
                     // loader or subscription), so a disabled UDP actually rejects QUIC.
                     config = TrafficGuards.Apply(config, isUdpEnabled);
+                    config = TrafficGuards.ApplyYoutubeClamp(config, YoutubeWsEnabled, YoutubeWsClamp);
 
                     XRayCoreWrapper.StartServer(
                         config,

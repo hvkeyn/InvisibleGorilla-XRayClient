@@ -17,6 +17,17 @@ namespace InvisibleGorillaXRay.Models
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue("")]
         public string ClientId;
 
+        // zapret-style YouTube WS (Linux/Android only): clamp the TCP window for video traffic.
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(false)]
+        public bool YoutubeWsMode;
+
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue(65535)]
+        public int YoutubeWsClamp;
+
+        public bool GetYoutubeWsMode() => YoutubeWsMode;
+
+        public int GetYoutubeWsClamp() => YoutubeWsClamp > 0 ? YoutubeWsClamp : 65535;
+
         [JsonProperty(PropertyName = "language", DefaultValueHandling = DefaultValueHandling.Populate), DefaultValue("en-US")]
         public string Language;
 
