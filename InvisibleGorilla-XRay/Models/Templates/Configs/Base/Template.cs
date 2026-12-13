@@ -1,4 +1,4 @@
-﻿namespace InvisibleGorillaXRay.Models.Templates.Configs
+namespace InvisibleGorillaXRay.Models.Templates.Configs
 {
     using Services;
     using Utilities;
@@ -264,6 +264,20 @@
             }
         }
 
+        private object TryParseExtra()
+        {
+            if (string.IsNullOrWhiteSpace(Adapter.extra))
+                return null;
+
+            try
+            {
+                return JsonUtility.ConvertFromJson<object>(Adapter.extra);
+            }
+            catch (System.Exception)
+            {
+                return null;
+            }
+        }
         private V2Ray.StreamSettings.XhttpSettings XhttpSettings
         {
             get
@@ -275,7 +289,8 @@
                 {
                     path = string.IsNullOrWhiteSpace(Adapter.path) ? "/" : Adapter.path,
                     host = Adapter.requestHost,
-                    mode = string.IsNullOrWhiteSpace(Adapter.headerType) ? "auto" : Adapter.headerType
+                    mode = string.IsNullOrWhiteSpace(Adapter.headerType) ? "auto" : Adapter.headerType,
+                    extra = TryParseExtra()
                 };
             }
         }

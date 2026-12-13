@@ -1,4 +1,4 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 
 namespace InvisibleGorillaXRay.Models.Templates.Configs
 {
@@ -225,6 +225,12 @@ namespace InvisibleGorillaXRay.Models.Templates.Configs
                 public string path;
                 public string host;
                 public string mode;
+
+                // XHTTP "extra" (xmux, padding, session-id placement). Providers ship it as a
+                // URL-encoded JSON blob; it is what makes the transport look like a normal
+                // file upload, so it must survive the import.
+                [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+                public object extra;
             }
 
             public class HttpUpgradeSettings

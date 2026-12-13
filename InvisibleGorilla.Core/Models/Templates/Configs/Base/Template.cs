@@ -1,4 +1,4 @@
-﻿namespace InvisibleGorillaXRay.Models.Templates.Configs
+namespace InvisibleGorillaXRay.Models.Templates.Configs
 {
     using Services;
     using Utilities;
@@ -271,11 +271,25 @@
                 if (Adapter.streamNetwork != Global.StreamNetwork.XHTTP)
                     return null;
 
+                object extra = null;
+                if (!string.IsNullOrWhiteSpace(Adapter.extra))
+                {
+                    try
+                    {
+                        extra = JsonUtility.ConvertFromJson<object>(Adapter.extra);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine("XHTTP extra parse failed: " + ex.Message);
+                    }
+                }
+
                 return new V2Ray.StreamSettings.XhttpSettings
                 {
                     path = string.IsNullOrWhiteSpace(Adapter.path) ? "/" : Adapter.path,
                     host = Adapter.requestHost,
-                    mode = string.IsNullOrWhiteSpace(Adapter.headerType) ? "auto" : Adapter.headerType
+                    mode = string.IsNullOrWhiteSpace(Adapter.headerType) ? "auto" : Adapter.headerType,
+                    extra = extra
                 };
             }
         }

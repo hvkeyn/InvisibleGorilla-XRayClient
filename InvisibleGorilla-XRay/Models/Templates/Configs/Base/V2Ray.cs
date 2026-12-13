@@ -1,4 +1,4 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 
 namespace InvisibleGorillaXRay.Models.Templates.Configs
 {
@@ -225,6 +225,9 @@ namespace InvisibleGorillaXRay.Models.Templates.Configs
                 public string path;
                 public string host;
                 public string mode;
+
+                [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+                public object extra;
             }
 
             public class HttpUpgradeSettings

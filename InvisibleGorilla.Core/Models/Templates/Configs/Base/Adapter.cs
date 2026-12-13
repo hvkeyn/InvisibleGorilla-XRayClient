@@ -1,4 +1,4 @@
-﻿namespace InvisibleGorillaXRay.Models.Templates.Configs
+namespace InvisibleGorillaXRay.Models.Templates.Configs
 {
     public class Adapter
     {
@@ -23,5 +23,6 @@
         public string publicKey;
         public string shortId;
         public string spiderX;
+        public string extra;
     }
 }

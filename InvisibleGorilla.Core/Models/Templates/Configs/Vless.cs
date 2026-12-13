@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Web;
 using System.Collections.Specialized;
 
@@ -111,6 +111,7 @@ namespace InvisibleGorillaXRay.Models.Templates.Configs
                         adapter.requestHost = HttpUtility.UrlDecode(data.query["host"] ?? "");
                         adapter.path = HttpUtility.UrlDecode(data.query["path"] ?? "/");
                         adapter.headerType = HttpUtility.UrlDecode(data.query["mode"] ?? "auto");
+                        adapter.extra = HttpUtility.UrlDecode(data.query["extra"] ?? "");
                         break;
                     case "httpupgrade":
                         adapter.streamNetwork = Global.StreamNetwork.HTTPUPGRADE;
