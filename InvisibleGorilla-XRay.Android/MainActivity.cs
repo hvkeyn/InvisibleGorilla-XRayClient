@@ -486,8 +486,12 @@ namespace InvisibleGorillaXRay.Android
             // Diagnostic helper: download N bytes through the live tunnel and log stalls.
             if (intent.GetIntExtra("speedTest", 0) is int speedBytes && speedBytes > 0)
             {
+                string? speedUrl = intent.GetStringExtra("speedTestUrl");
+                if (!string.IsNullOrWhiteSpace(speedUrl))
+                    InvisibleGorillaXRay.Android.Views.MainView.PendingSpeedTestUrl = speedUrl;
+
                 InvisibleGorillaXRay.Android.Views.MainView.PendingSpeedTestBytes = speedBytes;
-                InvisibleGorillaXRay.Core.DiagnosticLog.Write("MainActivity", $"speedTest requested: {speedBytes} bytes");
+                InvisibleGorillaXRay.Core.DiagnosticLog.Write("MainActivity", $"speedTest requested: {speedBytes} bytes url={speedUrl ?? "default"}");
             }
 
             // Diagnostic helper: probe every config exactly like the list does.

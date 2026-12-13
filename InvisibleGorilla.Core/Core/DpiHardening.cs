@@ -116,9 +116,9 @@ namespace InvisibleGorillaXRay.Core
             if (outbound["streamSettings"] is not JObject stream)
                 return false;
 
+            // sockopt describes the outer TCP dial, so it applies to every transport
+            // (tcp, ws, xhttp, grpc): an idle carrier NAT drops ws/xhttp connections too.
             string network = stream.Value<string>("network") ?? "tcp";
-            if (!string.Equals(network, "tcp", StringComparison.OrdinalIgnoreCase))
-                return false;
 
             if (stream["sockopt"] is not JObject sockopt)
             {
@@ -144,6 +144,7 @@ namespace InvisibleGorillaXRay.Core
                 sockopt["tcpKeepAliveInterval"] = 10;
                 changed = true;
             }
+
 
             return changed;
         }

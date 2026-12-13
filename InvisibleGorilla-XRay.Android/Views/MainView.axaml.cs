@@ -3284,6 +3284,9 @@ namespace InvisibleGorillaXRay.Android.Views
         // how far each one gets. Lets a maintainer measure carrier stalls without a browser.
         internal static int PendingSpeedTestBytes;
 
+        // Optional custom target for the speed test (YouTube page, CDN file, ...).
+        internal static string? PendingSpeedTestUrl;
+
         // Test override for the zapret-style YouTube WS mode (null = use the setting).
         internal static bool? PendingYoutubeWs;
 
@@ -3303,7 +3306,8 @@ namespace InvisibleGorillaXRay.Android.Views
                     if (speedTestBytes > 0)
                     {
                         PendingSpeedTestBytes = 0;
-                        _ = RunSpeedTestAsync(speedTestBytes);
+                        _ = RunSpeedTestAsync(speedTestBytes, PendingSpeedTestUrl);
+                        PendingSpeedTestUrl = null;
                     }
 
                     if (!PendingRun)
@@ -3328,7 +3332,7 @@ namespace InvisibleGorillaXRay.Android.Views
             }
         }
 
-        private async Task RunSpeedTestAsync(int bytes)
+        private async Task RunSpeedTestAsync(int bytes, string? targetUrl = null)
         {
             try
             {
@@ -3353,13 +3357,18 @@ namespace InvisibleGorillaXRay.Android.Views
                 {
                     System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
                     long received = 0;
+                    long firstByteMs = -1;
                     string outcome = "ok";
 
                     try
                     {
+                        string url = string.IsNullOrWhiteSpace(targetUrl)
+                            ? $"https://speed.cloudflare.com/__down?bytes={bytes}&i={attempt}"
+                            : targetUrl!;
+
                         using HttpResponseMessage response = await client.GetAsync(
-                            $"https://speed.cloudflare.com/__down?bytes={bytes}&i={attempt}",
-                            HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+                            url, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+                        firstByteMs = watch.ElapsedMilliseconds;
                         response.EnsureSuccessStatusCode();
 
                         using Stream stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
@@ -3377,7 +3386,7 @@ namespace InvisibleGorillaXRay.Android.Views
                     bool stalled = received < bytes;
                     DiagnosticLog.Write(
                         "SpeedTest",
-                        $"run {attempt}: {received}/{bytes} bytes in {watch.ElapsedMilliseconds} ms " +
+                        $"run {attempt}: ttfb={firstByteMs}ms {received}/{bytes} bytes in {watch.ElapsedMilliseconds} ms " +
                         $"({(received * 1000.0 / Math.Max(1, watch.ElapsedMilliseconds)):F0} B/s)" +
                         (stalled ? $" STALLED ({outcome})" : " complete"));
                 }
